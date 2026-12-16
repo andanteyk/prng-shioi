@@ -1,6 +1,6 @@
 /* Shioi128 v1 - pseudorandom number generator
 
-To the extent possible under law, the author has waived all copyright 
+To the extent possible under law, the author has waived all copyright
 and related or neighboring rights to this software.
 See: https://creativecommons.org/publicdomain/zero/1.0/
 */
@@ -13,6 +13,22 @@ static inline uint64_t rotl(uint64_t x, int k)
     return (x << k) | (x >> (-k & 0x3f));
 }
 
+// Shift Arithmetic Right (SAR) instruction
+static inline uint64_t sar(uint64_t x, int k)
+{
+    // NOTE: For signed integers, the right shift of a negative number is implementation-defined.
+    // Therefore, while the implementation in the `#else` clause is more portable,
+    // it fails to receive proper optimization when compiled with gcc, clang, or MSVC.
+    // Since `(int64_t)x >> k` has been verified that this compiles to the `sar` instruction in those environments,
+    // we will proceed in that manner.
+    // See https://github.com/andanteyk/prng-shioi/issues/1 for details.
+#if defined(__GNUC__) || defined(_MSC_VER)
+    return (int64_t)x >> k;
+#else
+    return (x >> k) | (-(x >> 63) << (-k & 0x3f));
+#endif
+}
+
 static uint64_t state[2];
 
 // Returns 64-bit pseudorandom value.
@@ -21,9 +37,8 @@ uint64_t next(void)
     uint64_t s0 = state[0], s1 = state[1];
     uint64_t result = rotl(s0 * 0xD2B74407B1CE6E93, 29) + s1;
 
-    // note: MUST use arithmetic right shift
     state[0] = s1;
-    state[1] = (s0 << 2) ^ ((int64_t)s0 >> 19) ^ s1;
+    state[1] = (s0 << 2) ^ sar(s0, 19) ^ s1;
 
     return result;
 }
@@ -73,7 +88,7 @@ void jump64(void)
     uint64_t s0 = state[0], s1 = state[1];
 
     state[0] = s0 ^ s1;
-    state[1] = (s0 << 2) ^ ((int64_t)s0 >> 19);
+    state[1] = (s0 << 2) ^ sar(s0, 19);
 }
 
 // It is equivalent to 2^96 calls of next().
